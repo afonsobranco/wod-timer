@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>WOD Timer</title>
+  <meta name="description" content="CrossFit interval timer: EMOM, AMRAP, Tabata and intervals, For Time and a stopwatch. Huge digits, beeps, keeps the screen awake, works offline.">
+  <meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WOD Timer">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    // Apply the saved theme before first paint. Keys are prefixed: the hub shares this origin.
+    try { const t = JSON.parse(localStorage.getItem('wod-timer-theme')); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f6f7;
+      --surface: #ffffff;
+      --surface-2: #f0f0f2;
+      --border: #e3e3e8;
+      --border-strong: #d0d0d8;
+      --text: #17171c;
+      --muted: #5c5c68;
+      --faint: #8b8b97;
+      --accent: #e11d48;
+      --accent-strong: #9f1239;
+      --accent-btn: #be123c;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(225, 29, 72, 0.1);
+      --danger: #b91c1c;
+      --shadow: 0 1px 2px rgba(16, 16, 24, 0.05), 0 1px 3px rgba(16, 16, 24, 0.07);
+      --shadow-lg: 0 10px 30px rgba(16, 16, 24, 0.16);
+      --radius: 16px;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --digits: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+      /* Run screen phases: same hue in both themes, deeper at night. */
+      --ph-ready-bg: var(--bg);       --ph-ready-fg: var(--text);
+      --ph-prep-bg: #f59e0b;          --ph-prep-fg: #1f1400;
+      --ph-work-bg: #15803d;          --ph-work-fg: #ffffff;
+      --ph-rest-bg: #c62828;          --ph-rest-fg: #ffffff;
+      --ph-done-bg: #1f1418;          --ph-done-fg: #ffe4e6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0e0e11; --surface: #17171b; --surface-2: #1e1e23; --border: #2a2a31; --border-strong: #3a3a43;
+        --text: #ececf0; --muted: #a0a0ac; --faint: #70707c;
+        --accent: #fb7185; --accent-strong: #fda4af; --accent-btn: #fb7185; --accent-ink: #4c0519; --accent-soft: rgba(251, 113, 133, 0.13);
+        --danger: #f87171;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 12px 34px rgba(0, 0, 0, 0.6);
+        --ph-prep-bg: #b45309; --ph-prep-fg: #fffbeb;
+        --ph-work-bg: #14532d; --ph-work-fg: #f0fdf4;
+        --ph-rest-bg: #7f1d1d; --ph-rest-fg: #fef2f2;
+        --ph-done-bg: #140d10; --ph-done-fg: #fecdd3;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0e0e11; --surface: #17171b; --surface-2: #1e1e23; --border: #2a2a31; --border-strong: #3a3a43;
+      --text: #ececf0; --muted: #a0a0ac; --faint: #70707c;
+      --accent: #fb7185; --accent-strong: #fda4af; --accent-btn: #fb7185; --accent-ink: #4c0519; --accent-soft: rgba(251, 113, 133, 0.13);
+      --danger: #f87171;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 12px 34px rgba(0, 0, 0, 0.6);
+      --ph-prep-bg: #b45309; --ph-prep-fg: #fffbeb;
+      --ph-work-bg: #14532d; --ph-work-fg: #f0fdf4;
+      --ph-rest-bg: #7f1d1d; --ph-rest-fg: #fef2f2;
+      --ph-done-bg: #140d10; --ph-done-fg: #fecdd3;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans);
+      font-variant-numeric: tabular-nums; min-height: 100vh; overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body.running-view { overflow: hidden; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; touch-action: manipulation; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .wrap {
+      max-width: 760px; margin: 0 auto; padding: 18px 16px 56px;
+      padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
+      padding-top: max(18px, env(safe-area-inset-top));
+    }
+
+    /* Header */
+    header.top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+    .brand > div { min-width: 0; }
+    .brand img { width: 40px; height: 40px; border-radius: 11px; flex: none; }
+    .brand h1 { font-size: 20px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+    .brand p { margin: 1px 0 0; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn {
+      display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; flex: none;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow);
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .icon-btn[aria-pressed="true"] { color: var(--danger); }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+    .card + .card, .card + section, section + .card { margin-top: 14px; }
+    h2.section { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 24px 2px 10px; display: flex; align-items: center; gap: 8px; }
+    h2.section .grow { flex: 1; }
+    .label { display: block; font-size: 12.5px; font-weight: 650; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.01em; }
+    .hint { color: var(--faint); font-size: 12.5px; margin: 6px 0 0; }
+
+    /* Banner */
+    .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 14px; margin-bottom: 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent); font-size: 14px; }
+    .banner.warn { background: rgba(245, 158, 11, 0.12); border-color: #d97706; }
+    .banner span { flex: 1 1 220px; }
+    .banner ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+
+    /* Mode picker */
+    .modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; }
+    .modes button {
+      border: 0; background: transparent; padding: 9px 4px; border-radius: 10px; color: var(--muted);
+      font-weight: 700; font-size: 14px; min-height: 44px; white-space: nowrap;
+    }
+    .modes button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .mode-desc { color: var(--muted); font-size: 13.5px; margin: 10px 2px 0; min-height: 20px; }
+
+    /* Fields */
+    .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; margin-top: 16px; }
+    .check { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14.5px; font-weight: 600; cursor: pointer; min-height: 32px; }
+    .check input { width: 20px; height: 20px; accent-color: var(--accent-btn); margin: 0; }
+    .stepper-row { display: flex; align-items: stretch; height: 52px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .stepper-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .stepper-row button { width: 52px; flex: none; border: 0; background: var(--surface-2); color: var(--text); display: grid; place-items: center; }
+    .stepper-row button:hover { background: var(--border); }
+    .stepper-row button:focus-visible { outline-offset: -3px; }
+    .stepper-row input { flex: 1; min-width: 0; border: 0; outline: none; text-align: center; font-size: 20px; font-weight: 700; background: transparent; }
+    .stepper-row input::placeholder { color: var(--faint); font-weight: 600; font-size: 16px; }
+
+    .field {
+      width: 100%; height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--surface); outline: none; min-width: 0; font-size: 16px;
+    }
+    textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; line-height: 1.4; }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field::placeholder { color: var(--faint); }
+    .details-grid { display: grid; grid-template-columns: 1fr 150px; gap: 14px; margin-top: 16px; }
+    .details-grid .full { grid-column: 1 / -1; }
+
+    .summary-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .summary-row .sum { flex: 1; min-width: 0; }
+    .summary-row .sum strong { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .summary-row .sum span { color: var(--muted); font-size: 13.5px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 14px; border-radius: 12px;
+      border: 1px solid var(--border-strong); background: var(--surface); font-weight: 650; font-size: 14px; white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.07); }
+    .btn.big { height: 58px; padding: 0 26px; font-size: 18px; border-radius: 16px; }
+    .btn.small { height: 34px; padding: 0 10px; font-size: 13px; }
+    .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); box-shadow: none; }
+    .btn.ghost:hover { color: var(--text); background: var(--surface-2); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* Lists */
+    .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .item {
+      display: flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+    }
+    .item .load { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: transparent; padding: 11px 6px 11px 12px; border-radius: 14px; }
+    .item .badge { flex: none; display: grid; place-items: center; min-width: 58px; height: 30px; padding: 0 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 800; letter-spacing: 0.02em; }
+    :root[data-theme="dark"] .item .badge { color: var(--accent); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .item .badge { color: var(--accent); } }
+    .item .txt { min-width: 0; }
+    .item .txt strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item .txt span { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item .del { flex: none; width: 42px; height: 42px; margin-right: 4px; border: 0; background: transparent; color: var(--faint); border-radius: 10px; display: grid; place-items: center; }
+    .item .del:hover { color: var(--danger); background: var(--surface-2); }
+    .empty { color: var(--faint); font-size: 13.5px; padding: 4px 2px; }
+
+    details.doc { margin-top: 14px; }
+    details.doc summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
+    details.doc code, details.doc pre { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    details.doc pre { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; overflow-x: auto; margin: 10px 0; white-space: pre-wrap; word-break: break-all; }
+    details.doc table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+    details.doc td { border-top: 1px solid var(--border); padding: 6px 6px 6px 0; vertical-align: top; }
+    details.doc td:first-child { white-space: nowrap; }
+    footer { color: var(--faint); font-size: 12.5px; margin-top: 28px; text-align: center; }
+    footer a { color: var(--muted); }
+
+    .toast {
+      position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0;
+      background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      transition: opacity .2s, transform .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ---------- Run screen ---------- */
+    #run {
+      position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+      background: var(--bg-ph); color: var(--fg-ph); transition: background-color .25s;
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      --bg-ph: var(--ph-ready-bg); --fg-ph: var(--ph-ready-fg);
+      --ctl-bg: rgba(127, 127, 127, 0.16); --ctl-border: rgba(127, 127, 127, 0.28);
+      user-select: none; -webkit-user-select: none;
+    }
+    #run[data-phase="prep"] { --bg-ph: var(--ph-prep-bg); --fg-ph: var(--ph-prep-fg); }
+    #run[data-phase="work"] { --bg-ph: var(--ph-work-bg); --fg-ph: var(--ph-work-fg); }
+    #run[data-phase="rest"] { --bg-ph: var(--ph-rest-bg); --fg-ph: var(--ph-rest-fg); }
+    #run[data-phase="done"] { --bg-ph: var(--ph-done-bg); --fg-ph: var(--ph-done-fg); }
+    #run:not([data-phase="ready"]) { --ctl-bg: rgba(255, 255, 255, 0.16); --ctl-border: rgba(255, 255, 255, 0.3); }
+    #run[data-phase="prep"] { --ctl-bg: rgba(0, 0, 0, 0.1); --ctl-border: rgba(0, 0, 0, 0.22); }
+    #run[data-status="paused"]::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(-45deg, rgba(0,0,0,0.13) 0 18px, transparent 18px 36px);
+    }
+
+    .run-top { display: flex; align-items: center; gap: 8px; min-height: 48px; position: relative; z-index: 1; }
+    .run-top .title { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+    .run-btn {
+      display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; flex: none;
+      border: 1px solid var(--ctl-border); background: var(--ctl-bg); color: inherit;
+    }
+    .run-btn svg.i { width: 22px; height: 22px; }
+    .run-btn[aria-pressed="true"] { background: rgba(0,0,0,0.3); }
+    .run-btn.placeholder { visibility: hidden; }
+    #run :focus-visible { outline-color: currentColor; outline-width: 3px; }
+
+    .run-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; z-index: 1; gap: 4px; }
+    .run-status { display: flex; align-items: baseline; justify-content: center; gap: 6px 16px; flex-wrap: wrap; }
+    .phase-label { font-size: clamp(22px, 7vw, 44px); font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.1; }
+    .round-label { font-size: clamp(20px, 6vw, 40px); font-weight: 800; opacity: 0.92; line-height: 1.1; }
+    .digits {
+      font-family: var(--digits); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+      line-height: 0.95; font-size: min(25vw, 30vh); white-space: nowrap; margin: 2px 0;
+    }
+    .digits.len-7 { font-size: min(18vw, 24vh); }
+    .digits.len-2, .digits.len-1 { font-size: min(52vw, 40vh); }
+    .digits .tenths { font-size: 0.4em; opacity: 0.75; margin-left: 0.04em; }
+    .move { font-size: clamp(22px, 6.5vw, 46px); font-weight: 800; line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
+    .move:empty { display: none; }
+    .next { font-size: clamp(15px, 4vw, 22px); font-weight: 600; opacity: 0.85; }
+    .next:empty { display: none; }
+    .moves-list { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; font-size: clamp(15px, 4vw, 22px); font-weight: 650; max-width: 900px; }
+    .moves-list li { padding: 3px 10px; border-radius: 999px; background: var(--ctl-bg); border: 1px solid var(--ctl-border); }
+    .splits { font-size: 14px; opacity: 0.85; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .splits:empty { display: none; }
+
+    .run-progress { height: 8px; border-radius: 99px; background: var(--ctl-bg); overflow: hidden; margin: 10px 0 8px; position: relative; z-index: 1; }
+    .run-progress > div { height: 100%; width: 0; background: currentColor; opacity: 0.85; border-radius: inherit; }
+    .run-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 650; opacity: 0.9; position: relative; z-index: 1; min-height: 22px; }
+
+    .run-controls { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 10px; margin-top: 12px; position: relative; z-index: 1; }
+    .ctl {
+      min-height: 76px; border-radius: 20px; border: 1px solid var(--ctl-border); background: var(--ctl-bg); color: inherit;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-weight: 800; font-size: 15px; padding: 6px;
+    }
+    .ctl svg.i { width: 26px; height: 26px; }
+    .ctl.main { font-size: 20px; background: var(--fg-ph); color: var(--bg-ph); border-color: transparent; }
+    .ctl.main svg.i { width: 30px; height: 30px; }
+    #run[data-phase="ready"] .ctl.main { background: var(--accent-btn); color: var(--accent-ink); }
+    .ctl:disabled { opacity: 0.35; cursor: default; }
+    .ctl.placeholder { visibility: hidden; }
+    .ctl:active:not(:disabled) { transform: scale(0.97); }
+
+    /* Phone landscape: digits left, controls in a column on the right. */
+    @media (orientation: landscape) and (max-height: 560px) {
+      #run { display: grid; grid-template-columns: 1fr minmax(150px, 22vw); grid-template-rows: auto 1fr auto auto; column-gap: 16px; }
+      .run-top { grid-column: 1 / -1; min-height: 44px; }
+      .run-main { grid-column: 1; grid-row: 2; }
+      .run-progress { grid-column: 1; grid-row: 3; margin: 4px 0; }
+      .run-meta { grid-column: 1; grid-row: 4; }
+      .run-controls { grid-column: 2; grid-row: 2 / 5; grid-template-columns: 1fr; grid-template-rows: 1fr 1.5fr 1fr; margin: 0; }
+      .ctl { min-height: 0; }
+      .digits { font-size: min(21vw, 52vh); }
+      .digits.len-7 { font-size: min(15vw, 40vh); }
+      .digits.len-2, .digits.len-1 { font-size: min(40vw, 58vh); }
+      .phase-label { font-size: clamp(18px, 6vh, 32px); }
+      .round-label { font-size: clamp(18px, 6vh, 30px); }
+      .move { font-size: clamp(18px, 7vh, 34px); }
+      .next, .moves-list { font-size: clamp(13px, 4.5vh, 18px); }
+      .moves-list { margin-top: 2px; }
+    }
+    /* Big screens (laptop on the gym floor, TV) */
+    @media (min-width: 900px) and (min-height: 600px) {
+      .digits { font-size: min(24vw, 38vh); }
+      .run-controls { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; }
+    }
+
+    @media (max-width: 440px) {
+      .modes { grid-template-columns: repeat(6, 1fr); }
+      .modes button { grid-column: span 2; }
+      .modes button:nth-child(4) { grid-column: 1 / span 3; }
+      .modes button:nth-child(5) { grid-column: 4 / span 3; }
+      .details-grid { grid-template-columns: 1fr; }
+      .stepper-row button { width: 44px; }
+      .summary-row { flex-wrap: wrap; }
+      .summary-row .btn.big { flex: 1 1 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4M4 4h12l-2 4 2 4H4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  </svg>
+
+  <div id="setup" class="wrap">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/favicon.svg" alt="" width="40" height="40">
+        <div>
+          <h1>WOD Timer</h1>
+          <p>Interval timer for CrossFit workouts</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="mute-btn" type="button" aria-pressed="false" aria-label="Mute sounds" title="Mute sounds (M)"><svg class="i"><use href="#i-vol"/></svg></button>
+      <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch to dark theme" title="Switch theme"><svg class="i"><use href="#i-moon"/></svg></button>
+    </header>
+
+    <div class="banner" id="resume-banner" hidden>
+      <span><strong>A workout is still running.</strong> <span id="resume-text"></span></span>
+      <button class="btn small primary" id="resume-open" type="button">Open it</button>
+      <button class="btn small" id="resume-discard" type="button">Discard</button>
+    </div>
+    <div class="banner warn" id="link-banner" role="alert" hidden>
+      <span><strong id="link-banner-title">Part of that link could not be read.</strong><ul id="link-errors"></ul></span>
+      <button class="btn small" id="link-banner-close" type="button">OK</button>
+    </div>
+
+    <main>
+      <section class="card" aria-labelledby="setup-title">
+        <h2 id="setup-title" class="sr-only">Set up a workout</h2>
+        <div class="modes" role="radiogroup" aria-label="Timer mode" id="modes">
+          <button type="button" role="radio" data-mode="emom" aria-checked="true">EMOM</button>
+          <button type="button" role="radio" data-mode="amrap" aria-checked="false">AMRAP</button>
+          <button type="button" role="radio" data-mode="intervals" aria-checked="false">Intervals</button>
+          <button type="button" role="radio" data-mode="fortime" aria-checked="false">For Time</button>
+          <button type="button" role="radio" data-mode="stopwatch" aria-checked="false">Stopwatch</button>
+        </div>
+        <p class="mode-desc" id="mode-desc"></p>
+        <div class="fields" id="fields"></div>
+        <p class="hint" id="field-hint">Type a number of seconds, or a time like 1:30 or 2m. Hold − / + to move faster.</p>
+
+        <div class="details-grid">
+          <div>
+            <label class="label" for="f-title">Title <span class="hint">(optional)</span></label>
+            <input class="field" id="f-title" type="text" maxlength="80" placeholder="e.g. Cindy" autocomplete="off" enterkeyhint="done">
+          </div>
+          <div>
+            <label class="label" for="f-countdown">Countdown</label>
+            <select class="field" id="f-countdown">
+              <option value="0">Off</option>
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+              <option value="15">15 seconds</option>
+              <option value="30">30 seconds</option>
+            </select>
+          </div>
+          <div class="full">
+            <label class="label" for="f-moves">Movements <span class="hint">(optional, one per line)</span></label>
+            <textarea class="field" id="f-moves" rows="3" placeholder="5 pull-ups&#10;10 push-ups&#10;15 air squats"></textarea>
+            <p class="hint" id="moves-hint"></p>
+            <label class="check" id="alt-row" hidden><input type="checkbox" id="f-alt"> One movement per round, in turn</label>
+          </div>
+        </div>
+
+        <div class="summary-row">
+          <div class="sum"><strong id="sum-title"></strong><span id="sum-text"></span></div>
+          <button class="btn primary big" id="start-btn" type="button"><svg class="i"><use href="#i-play"/></svg>Start</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="save-btn" type="button"><svg class="i"><use href="#i-bookmark"/></svg>Save preset</button>
+          <button class="btn" id="link-btn" type="button"><svg class="i"><use href="#i-link"/></svg>Copy link</button>
+        </div>
+      </section>
+
+      <h2 class="section"><span class="grow">Presets</span></h2>
+      <ul class="list" id="presets"></ul>
+
+      <h2 class="section"><span class="grow">Recent workouts</span><button class="btn small ghost" id="clear-recent" type="button" hidden>Clear</button></h2>
+      <ul class="list" id="recent"></ul>
+      <p class="empty" id="recent-empty">Finished workouts show up here.</p>
+
+      <details class="doc card">
+        <summary>Link to a workout</summary>
+        <p>Every setup can live in a link. Opening it fills in the timer and waits for you to press Start. <strong>Copy link</strong> above makes one for the current setup.</p>
+        <pre id="doc-example">#mode=emom&amp;rounds=12&amp;interval=60&amp;title=Death+by+burpees&amp;moves=Burpees|Air+squats</pre>
+        <table>
+          <tbody>
+            <tr><td><code>mode</code></td><td><code>emom</code>, <code>amrap</code>, <code>intervals</code> (or <code>tabata</code>), <code>fortime</code>, <code>stopwatch</code></td></tr>
+            <tr><td><code>rounds</code></td><td>EMOM, Intervals; For Time (optional round target)</td></tr>
+            <tr><td><code>interval</code></td><td>EMOM: seconds per round (default 60)</td></tr>
+            <tr><td><code>time</code></td><td>AMRAP: length</td></tr>
+            <tr><td><code>work</code>, <code>rest</code></td><td>Intervals; <code>rest</code> is also rest between For Time rounds</td></tr>
+            <tr><td><code>sets</code>, <code>setrest</code></td><td>Intervals: repeat the rounds as sets, with a longer rest between them</td></tr>
+            <tr><td><code>cap</code></td><td>For Time: time cap</td></tr>
+            <tr><td><code>countdown</code></td><td>Seconds of “get ready” (0–60, default 10)</td></tr>
+            <tr><td><code>title</code></td><td>Workout name</td></tr>
+            <tr><td><code>moves</code></td><td>Movements separated by <code>|</code>. EMOM and Intervals cycle through them, one per round.</td></tr>
+            <tr><td><code>alternate</code></td><td><code>0</code> shows every movement every round (EMOM, Intervals)</td></tr>
+          </tbody>
+        </table>
+        <p class="hint">Durations are seconds, or <code>1:30</code>, <code>20m</code>, <code>90s</code>. <code>minutes=20</code> also works for AMRAP and EMOM.</p>
+      </details>
+    </main>
+
+    <footer>
+      Runs in your browser, works offline. Keys: <kbd>Space</kbd> start/pause, <kbd>Enter</kbd> +1 round, <kbd>F</kbd> fullscreen, <kbd>M</kbd> mute.<br>
+      <a href="https://afonsobranco.github.io/">More tools</a> · <a href="https://github.com/afonsobranco/wod-timer">Source</a>
+    </footer>
+  </div>
+
+  <div id="run" hidden data-phase="ready" data-status="ready" role="region" aria-label="Timer">
+    <div class="run-top">
+      <button class="run-btn" id="run-exit" type="button" aria-label="Close timer" title="Close"><svg class="i"><use href="#i-x"/></svg></button>
+      <div class="title" id="run-title"></div>
+      <button class="run-btn" id="run-mute" type="button" aria-pressed="false" aria-label="Mute sounds" title="Mute (M)"><svg class="i"><use href="#i-vol"/></svg></button>
+      <button class="run-btn" id="run-fs" type="button" aria-label="Full screen" title="Full screen (F)"><svg class="i"><use href="#i-max"/></svg></button>
+    </div>
+    <div class="run-main">
+      <div class="run-status" aria-live="polite" aria-atomic="true">
+        <span class="phase-label" id="run-phase"></span>
+        <span class="round-label" id="run-round"></span>
+      </div>
+      <div class="digits" id="run-digits" role="timer" aria-live="off">00:00</div>
+      <div class="move" id="run-move"></div>
+      <div class="next" id="run-next"></div>
+      <ul class="moves-list" id="run-moves" aria-label="Movements"></ul>
+      <div class="splits" id="run-splits"></div>
+    </div>
+    <div class="run-progress" aria-hidden="true"><div id="run-bar"></div></div>
+    <div class="run-meta"><span id="run-elapsed"></span><span id="run-left"></span></div>
+    <div class="run-controls">
+      <button class="ctl" id="ctl-left" type="button"></button>
+      <button class="ctl main" id="ctl-main" type="button"></button>
+      <button class="ctl" id="ctl-right" type="button"></button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
