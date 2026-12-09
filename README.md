@@ -16,6 +16,8 @@ Time is computed from `performance.now()` and the start timestamp, never by coun
 
 Saved presets, the last setup and recent workouts are kept in `localStorage` under keys prefixed `wod-timer-`.
 
+Optional Google Drive sync ([Tuna Sync](https://afonsobranco.github.io/sync/)): the saved workouts and the history are kept in the app's hidden folder in your own Drive. The last setup, mute and theme stay on the device, and a pull never touches a running timer.
+
 ## Links to a workout
 
 Any setup can be encoded in the URL hash. Opening the link fills in the timer and shows a Start button. This is how [Ascent](https://ascent-console.vercel.app) starts a timer from a workout.

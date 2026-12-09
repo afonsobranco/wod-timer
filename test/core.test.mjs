@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   parseDuration, formatClock, normalizeConfig, totalDuration, configToHash, parseHash,
-  buildTimeline, resolveTimeline, stateAt, beepEvents, endTime, summarize,
+  buildTimeline, resolveTimeline, stateAt, beepEvents, endTime, summarize, normalizeSyncData, syncObject,
 } from '../core.js';
 
 let passed = 0;
@@ -209,6 +209,23 @@ test('summaries', () => {
   assert.equal(summarize(normalizeConfig({ mode: 'emom', rounds: 12, interval: 60 })), '12 rounds, every 1 min · 12:00');
   assert.equal(summarize(normalizeConfig({ mode: 'tabata' })), '8 × 20 s work / 10 s rest · 03:50');
   assert.equal(summarize(normalizeConfig({ mode: 'fortime', rounds: 5, rest: 90, cap: 1200 })), '5 rounds for time · 1:30 rest between · cap 20:00');
+});
+
+test('Drive sync: saved workouts + history export → import → export is identical; junk is dropped; lists are capped', () => {
+  const cfgs = [{ mode: 'emom', rounds: 10, interval: 60 }, { mode: 'amrap', time: 1200, title: 'Cindy', moves: ['5 pull-ups', '10 push-ups'] }, { mode: 'tabata' }, { mode: 'fortime', cap: 600, rounds: 3, rest: 60 }, { mode: 'stopwatch' }].map(normalizeConfig);
+  const presets = cfgs.map((cfg, i) => ({ id: 'id' + i, name: ['EMOM 10', 'Cindy', 'Tabata', 'Fran', 'Watch'][i], cfg }));
+  const recent = cfgs.map((cfg, i) => ({ at: `2026-12-0${i + 1}T10:00:00.000Z`, cfg, result: i ? `Completed · 1${i}:00` : 'Stopped at 0:20' }));
+  const o = syncObject(presets, recent);
+  assert.deepEqual(Object.keys(o), ['app', 'version', 'presets', 'recent']);
+  const back = normalizeSyncData(JSON.parse(JSON.stringify(o)));
+  assert.deepEqual(back, { presets, recent });
+  assert.deepEqual(syncObject(back.presets, back.recent), o);
+  const junk = normalizeSyncData({ presets: [null, 5, { name: 'no cfg' }, { id: 'x', cfg: { mode: 'nope' } }, { id: 'x', cfg: { mode: 'amrap' } }], recent: [{ at: 'not a date', cfg: {} }, { cfg: {} }, null, { at: '2026-12-01T00:00:00Z', cfg: { mode: 'emom' }, result: 7 }] });
+  assert.equal(junk.presets.length, 2); assert.equal(junk.presets[0].cfg.mode, 'emom'); assert.notEqual(junk.presets[0].id, junk.presets[1].id);
+  assert.equal(junk.recent.length, 1); assert.equal(junk.recent[0].result, '7');
+  assert.deepEqual(normalizeSyncData(undefined), { presets: [], recent: [] });
+  const many = normalizeSyncData({ presets: Array.from({ length: 70 }, (_, i) => ({ id: 'p' + i, cfg: {} })), recent: Array.from({ length: 40 }, () => ({ at: '2026-12-01T00:00:00Z', cfg: {} })) });
+  assert.equal(many.presets.length, 50); assert.equal(many.recent.length, 25);
 });
 
 console.log(`${passed} tests passed${process.exitCode ? ', some failed' : ''}`);

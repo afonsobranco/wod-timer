@@ -109,6 +109,8 @@
       border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow);
     }
     .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    [data-tuna-sync] { display: contents; }
+    header.top .ts-chip { height: 42px; min-width: 42px; }
     .icon-btn[aria-pressed="true"] { color: var(--danger); }
 
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
@@ -345,6 +347,7 @@
           <p>Interval timer for CrossFit workouts</p>
         </div>
       </div>
+      <span data-tuna-sync></span>
       <button class="icon-btn" id="mute-btn" type="button" aria-pressed="false" aria-label="Mute sounds" title="Mute sounds (M)"><svg class="i"><use href="#i-vol"/></svg></button>
       <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch to dark theme" title="Switch theme"><svg class="i"><use href="#i-moon"/></svg></button>
     </header>
@@ -471,6 +474,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="/sync/v1/tuna-sync.js" data-app="wod-timer" defer></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

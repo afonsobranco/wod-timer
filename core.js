@@ -436,3 +436,34 @@ export function beepEvents(tl, closes = []) {
   }
   return events.sort((a, b) => a.t - b.t);
 }
+
+/* ---------- Drive sync: saved workouts and history ---------- */
+
+export const MAX_PRESETS = 50, MAX_RECENT = 25;
+
+/**
+ * Validate and clean what Drive (or storage) holds: the saved workouts and the history of finished ones.
+ * Anything malformed is dropped, every config is normalized, and the lists are capped like the app caps them.
+ */
+export function normalizeSyncData(d) {
+  const src = d && typeof d === 'object' ? d : {};
+  const presets = [], ids = new Set();
+  for (const p of Array.isArray(src.presets) ? src.presets : []) {
+    if (!p || typeof p !== 'object' || !p.cfg || typeof p.cfg !== 'object') continue;
+    const cfg = normalizeConfig(p.cfg);
+    let id = cleanText(p.id, 40) || `p${presets.length}`;
+    if (ids.has(id)) id += `-${presets.length}`;
+    ids.add(id);
+    presets.push({ id, name: cleanText(p.name, MAX_TITLE) || displayTitle(cfg), cfg });
+  }
+  const recent = [];
+  for (const r of Array.isArray(src.recent) ? src.recent : []) {
+    if (!r || typeof r !== 'object' || !r.cfg || typeof r.cfg !== 'object' || !(Date.parse(r.at) > 0)) continue;
+    recent.push({ at: String(r.at).slice(0, 40), cfg: normalizeConfig(r.cfg), result: cleanText(r.result, 120) });
+  }
+  return { presets: presets.slice(0, MAX_PRESETS), recent: recent.slice(0, MAX_RECENT) };
+}
+/** What Drive holds. Not synced: the form's last values, the running timer, mute and theme (those belong to the device). */
+export function syncObject(presets, recent) {
+  return { app: 'wod-timer', version: 1, ...normalizeSyncData({ presets, recent }) };
+}

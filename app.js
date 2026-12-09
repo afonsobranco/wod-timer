@@ -1,17 +1,27 @@
 import {
   MODES, MODE_NAMES, MODE_FIELDS, LIMITS, CYCLE_MODES, parseDuration, formatClock, normalizeConfig,
-  totalDuration, summarize, displayTitle, configToHash, parseHash, buildTimeline, stateAt, beepEvents,
+  totalDuration, summarize, displayTitle, configToHash, parseHash, buildTimeline, stateAt, beepEvents, normalizeSyncData, syncObject,
 } from './core.js';
 
 /* ---------- storage (every key prefixed: the hub shares this origin) ---------- */
 
 const PREFIX = 'wod-timer-';
+/* The saved workouts and the history sync to Google Drive (Tuna Sync). Every write to those keys tells it something changed;
+   a pull from Drive writes with { quiet: true } so it never echoes back. */
+const SYNCED_KEYS = ['presets', 'recent'];
+const syncChanged = () => { try { window.TunaSync?.changed('wod-timer'); } catch { /* sync is optional */ } };
 const store = {
   get(key, fallback) {
     try { const v = localStorage.getItem(PREFIX + key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
   },
-  set(key, value) { try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode */ } },
-  del(key) { try { localStorage.removeItem(PREFIX + key); } catch { /* ignore */ } },
+  set(key, value, { quiet = false } = {}) {
+    try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode */ }
+    if (!quiet && SYNCED_KEYS.includes(key)) syncChanged();
+  },
+  del(key, { quiet = false } = {}) {
+    try { localStorage.removeItem(PREFIX + key); } catch { /* ignore */ }
+    if (!quiet && SYNCED_KEYS.includes(key)) syncChanged();
+  },
 };
 
 const $ = id => document.getElementById(id);
@@ -496,6 +506,7 @@ function showRun(on) {
     $('setup').removeAttribute('aria-hidden');
     document.body.classList.remove('running-view');
     document.title = 'WOD Timer';
+    flushSyncRender();
     $('start-btn').focus({ preventScroll: true });
   }
   updateThemeColor();
@@ -1007,6 +1018,40 @@ function restoreActive() {
   return false;
 }
 
+/* ---------- Drive sync (Tuna Sync) ---------- */
+
+/* A pull is written to storage at once (so the next save builds on it) but the lists on the setup screen are only
+   repainted when no timer is on screen: a running timer is never touched by a pull. */
+let renderAfterRun = false;
+function flushSyncRender() {
+  if (!renderAfterRun || !runEl.hidden) return;
+  renderAfterRun = false;
+  renderPresets();
+  renderRecent();
+}
+function registerSync() {
+  const ts = window.TunaSync;
+  if (!ts || !ts.register) return; // the shared script is missing (offline first visit, blocked): the app works as before
+  const replaceAll = (d) => {
+    const n = normalizeSyncData(d);
+    store.set('presets', n.presets, { quiet: true });
+    store.set('recent', n.recent, { quiet: true });
+    renderAfterRun = true;
+    flushSyncRender();
+  };
+  ts.register({
+    app: 'wod-timer', title: 'WOD Timer', schemaVersion: 1,
+    exportData: () => JSON.parse(JSON.stringify(syncObject(store.get('presets', []), store.get('recent', [])))),
+    importData: (d) => replaceAll(d),
+    clearData: () => replaceAll(null),
+    isEmpty: (d) => !d || (!(Array.isArray(d.presets) && d.presets.length) && !(Array.isArray(d.recent) && d.recent.length)),
+    summarize: (d) => {
+      const p = Array.isArray(d.presets) ? d.presets.length : 0, r = Array.isArray(d.recent) ? d.recent.length : 0;
+      return `${p} saved workout${p === 1 ? '' : 's'} · ${r} in history`;
+    },
+  });
+}
+
 /* ---------- boot ---------- */
 
 paintThemeButton();
@@ -1015,6 +1060,7 @@ setConfig(cfg);
 renderPresets();
 renderRecent();
 if (!restoreActive()) applyHash({ initial: true });
+registerSync();
 updateThemeColor();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
