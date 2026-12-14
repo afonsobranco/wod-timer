@@ -187,7 +187,7 @@
     .item .txt { min-width: 0; }
     .item .txt strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .item .txt span { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .item .del { flex: none; width: 42px; height: 42px; margin-right: 4px; border: 0; background: transparent; color: var(--faint); border-radius: 10px; display: grid; place-items: center; }
+    .item .del { flex: none; width: 44px; height: 44px; margin-right: 4px; border: 0; background: transparent; color: var(--faint); border-radius: 10px; display: grid; place-items: center; }
     .item .del:hover { color: var(--danger); background: var(--surface-2); }
     .empty { color: var(--faint); font-size: 13.5px; padding: 4px 2px; }
 
@@ -199,13 +199,21 @@
     details.doc td { border-top: 1px solid var(--border); padding: 6px 6px 6px 0; vertical-align: top; }
     details.doc td:first-child { white-space: nowrap; }
     footer { color: var(--faint); font-size: 12.5px; margin-top: 28px; text-align: center; }
-    footer a { color: var(--muted); }
+    footer a { color: var(--muted); display: inline-block; padding: 14px 8px; }
+    @media (hover: none) { .kbd-hint { display: none; } }
 
+    .link-fallback { margin-top: 12px; }
     .toast {
-      position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0;
-      background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600;
-      transition: opacity .2s, transform .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px);
+      position: fixed; left: 50%; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 8px); transform: translateX(-50%) translateY(20px); opacity: 0;
+      display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 32px);
+      background: var(--text); color: var(--bg); padding: 0 6px 0 16px; min-height: 44px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      transition: opacity .2s, transform .2s; pointer-events: none; z-index: 50;
     }
+    .toast .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 10px; }
+    .toast .undo { flex: none; min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .toast.has-undo { pointer-events: auto; }
+    .toast:not(.has-undo) { padding-right: 16px; }
+    .toast:not(.has-undo) .msg { padding-right: 0; }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     /* ---------- Run screen ---------- */
@@ -247,6 +255,8 @@
       font-family: var(--digits); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
       line-height: 0.95; font-size: min(25vw, 30vh); white-space: nowrap; margin: 2px 0;
     }
+    .digits.len-4 { font-size: min(36vw, 34vh); }
+    .digits.len-5 { font-size: min(29vw, 30vh); }
     .digits.len-7 { font-size: min(18vw, 24vh); }
     .digits.len-2, .digits.len-1 { font-size: min(52vw, 40vh); }
     .digits .tenths { font-size: 0.4em; opacity: 0.75; margin-left: 0.04em; }
@@ -407,6 +417,10 @@
           <button class="btn" id="save-btn" type="button"><svg class="i"><use href="#i-bookmark"/></svg>Save preset</button>
           <button class="btn" id="link-btn" type="button"><svg class="i"><use href="#i-link"/></svg>Copy link</button>
         </div>
+        <div class="link-fallback" id="link-fallback" hidden>
+          <label class="label" for="link-field">Copy this link</label>
+          <input class="field" id="link-field" type="text" readonly autocapitalize="off" autocorrect="off" spellcheck="false">
+        </div>
       </section>
 
       <h2 class="section"><span class="grow">Presets</span></h2>
@@ -440,7 +454,7 @@
     </main>
 
     <footer>
-      Runs in your browser, works offline. Keys: <kbd>Space</kbd> start/pause, <kbd>Enter</kbd> +1 round, <kbd>F</kbd> fullscreen, <kbd>M</kbd> mute.<br>
+      Runs in your browser, works offline.<span class="kbd-hint"> Keys: <kbd>Space</kbd> start/pause, <kbd>Enter</kbd> +1 round, <kbd>F</kbd> fullscreen, <kbd>M</kbd> mute.</span><br>
       <a href="https://afonsobranco.github.io/">More tools</a> · <a href="https://github.com/afonsobranco/wod-timer">Source</a>
     </footer>
   </div>
@@ -472,7 +486,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="msg" id="toast-msg"></span><button class="undo" id="toast-undo" type="button" hidden>Undo</button></div>
 
   <script src="/sync/v1/tuna-sync.js" data-app="wod-timer" defer></script>
   <script type="module" src="app.js"></script>

@@ -1,7 +1,7 @@
 /* WOD Timer service worker, scoped to its own folder (registered as ./sw.js).
    The app shell is served from the cache first, so it opens instantly in a gym with no
    signal, and refreshed in the background; a new version shows on the next open. */
-const CACHE = 'wod-timer-v2';
+const CACHE = 'wod-timer-v3';
 const SHELL = ['./', './index.html', './core.js', './app.js', './manifest.webmanifest',
   './icons/favicon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];

@@ -47,13 +47,28 @@ const icon = name => {
 };
 
 let toastTimer;
-function toast(msg) {
+let toastUndo = null;
+// One line; with { undo } it shows an Undo button and stays 5 s, otherwise 4 s.
+function toast(msg, { undo } = {}) {
   const t = $('toast');
-  t.textContent = msg;
+  $('toast-msg').textContent = msg;
+  toastUndo = undo || null;
+  $('toast-undo').hidden = !undo;
+  t.classList.toggle('has-undo', !!undo);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(hideToast, undo ? 5000 : 4000);
 }
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastUndo = null;
+  $('toast').classList.remove('show');
+}
+$('toast-undo').addEventListener('click', () => {
+  const fn = toastUndo;
+  hideToast();
+  fn?.();
+});
 
 /* ---------- theme ---------- */
 
@@ -369,7 +384,12 @@ $('link-btn').addEventListener('click', async () => {
     await navigator.clipboard.writeText(url);
     toast('Link copied');
   } catch {
-    prompt('Copy this link:', url);
+    // No clipboard access: show the link in the page, selected, so it can be copied by hand
+    const box = $('link-fallback'), field = $('link-field');
+    box.hidden = false;
+    field.value = url;
+    field.focus();
+    field.select();
   }
 });
 
@@ -399,9 +419,18 @@ function renderPresets() {
   const saved = store.get('presets', []);
   list.replaceChildren(
     ...saved.map(p => itemRow(p.cfg, p.name, summarize(normalizeConfig(p.cfg)), () => {
-      store.set('presets', store.get('presets', []).filter(x => x.id !== p.id));
+      // Delete at once; Undo puts it back where it was
+      const before = store.get('presets', []);
+      const at = before.findIndex(x => x.id === p.id);
+      store.set('presets', before.filter(x => x.id !== p.id));
       renderPresets();
-      toast(`Deleted “${p.name}”`);
+      toast(`Deleted “${p.name}”`, { undo: () => {
+        const now = store.get('presets', []);
+        if (now.some(x => x.id === p.id)) return;
+        now.splice(Math.min(Math.max(at, 0), now.length), 0, p);
+        store.set('presets', now);
+        renderPresets();
+      } });
     })),
     ...BUILT_IN.map(p => itemRow(p.cfg, p.name, summarize(normalizeConfig(p.cfg)))),
   );
@@ -472,6 +501,7 @@ function persist() {
 }
 
 function openRun(c, { autostart = false, fromLink = false } = {}) {
+  hideToast();
   run.cfg = normalizeConfig(c);
   run.tl = buildTimeline(run.cfg);
   run.fromLink = fromLink;
@@ -588,7 +618,9 @@ function finish(st, early = false) {
     else result = `Finished in ${time}`;
   } else if (c.mode === 'stopwatch') result = `${time}${run.taps.length ? ` · ${run.taps.length} laps` : ''}`;
   else result = early ? `Stopped at ${time}` : `Completed · ${time}`;
-  run.final = { result, elapsed: st.elapsed, capped: st.capped };
+  const span = c.cap || totalDuration(c);
+  const progress = early && !st.capped ? (span > 0 && c.mode !== 'stopwatch' ? Math.min(1, st.elapsed / span) : 0) : 1;
+  run.final = { result, elapsed: st.elapsed, capped: st.capped, progress };
   if (st.elapsed >= 1) addRecent(c, result);
   if (!early) vibrate([300, 120, 300, 120, 600]);
   persist();
@@ -695,7 +727,7 @@ function render(st, t) {
     digits = formatClock(run.final?.elapsed ?? 0);
     roundText = '';
     move = run.final?.result ?? '';
-    progress = 1;
+    progress = run.final?.progress ?? 1;
   } else {
     phase = seg ? seg.phase : 'work';
     const countUp = (c.mode === 'fortime' || c.mode === 'stopwatch') && phase !== 'prep';
@@ -754,12 +786,14 @@ function render(st, t) {
   setText('run-phase', phaseText);
   setText('run-round', roundText);
   const digitsEl = $('run-digits');
-  const key = digits + tenths;
+  // 9:59, not 09:59: the leading zero only costs width
+  const shownDigits = digits.replace(/^0(\d:)/, '$1');
+  const key = shownDigits + tenths;
   if (last.get('digits') !== key) {
     last.set('digits', key);
-    digitsEl.textContent = digits;
+    digitsEl.textContent = shownDigits;
     if (tenths) digitsEl.append(el('span', { class: 'tenths', text: tenths }));
-    digitsEl.className = `digits len-${digits.length}`;
+    digitsEl.className = `digits len-${shownDigits.length}`;
     digitsEl.setAttribute('aria-label', `${phaseText} ${digits}`);
   }
   const docTitle = status === 'running' ? `${digits} · ${phaseText} · WOD Timer` : status === 'done' ? `${phaseText} · WOD Timer` : 'WOD Timer';
